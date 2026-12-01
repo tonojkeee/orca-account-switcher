@@ -6,11 +6,11 @@ import {
   Grid,
   IconButton,
   Progress,
-  RelativeTime,
   Row,
   Stack,
   Text
 } from 'orca'
+import { formatResetDuration } from './parse'
 import type {
   AgyPoolAccount,
   OrcaAgentKind,
@@ -29,7 +29,7 @@ export function CompactQuotaCell({
   value: number
   resetsAt?: number | null
 }) {
-  const hasFutureReset = typeof resetsAt === 'number' && resetsAt > Date.now()
+  const resetText = formatResetDuration(resetsAt)
   return (
     <Stack gap="none">
       <Row justify="between" align="center" gap="xs">
@@ -37,9 +37,9 @@ export function CompactQuotaCell({
           {label}
         </Text>
         <Row gap="xs" align="center">
-          {hasFutureReset ? (
+          {resetText ? (
             <Text size="xs" muted>
-              <RelativeTime at={resetsAt} format="duration" />
+              {resetText}
             </Text>
           ) : null}
           <Text size="xs" weight="semibold" tone={toneForQuota(value)}>

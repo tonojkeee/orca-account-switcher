@@ -1,4 +1,5 @@
 import { assert, test } from 'orca/testing'
+import { formatResetDuration } from './parse'
 import { mergeAvailableModelsQuota, parseCloudCodeQuotaResponse } from './quota-parse'
 
 test('mergeAvailableModelsQuota fills weekly/5h Gemini quota when retrieveUserQuotaSummary omits Gemini group', () => {
@@ -33,4 +34,13 @@ test('mergeAvailableModelsQuota fills weekly/5h Gemini quota when retrieveUserQu
   assert.equal(merged5h.gemini5h, 96.6)
   assert.equal(merged5h.geminiWeekly, 100)
   assert.equal(merged5h.effectiveGemini, 96.6)
+})
+
+test('formatResetDuration formats days, hours, and minutes concisely', () => {
+  const now = 1_000_000_000_000
+  assert.equal(formatResetDuration(now - 1000, now), null)
+  assert.equal(formatResetDuration(null, now), null)
+  assert.equal(formatResetDuration(now + (4 * 60 + 22) * 60_000, now), '4ч 22м')
+  assert.equal(formatResetDuration(now + ((2 * 24 + 12) * 60 + 23) * 60_000, now), '2д 12ч 23м')
+  assert.equal(formatResetDuration(now + 15 * 60_000, now), '15м')
 })
