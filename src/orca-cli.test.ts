@@ -2,6 +2,7 @@ import { assert, test } from 'orca/testing'
 import {
   fetchOrcaAccounts,
   parseOrcaAccountListJson,
+  reconcileOrcaAntigravitySelection,
   removeOrcaAccount,
   selectOrcaAccount
 } from './orca-cli'
@@ -115,4 +116,23 @@ test('removeOrcaAccount handles missing CLI, success, and error outcomes', async
   }))
   assert.equal(failRm.ok, false)
   assert.equal(failRm.message, 'Account is active in terminal session')
+})
+
+test('reconcileOrcaAntigravitySelection prefers live activeEmail over stale Orca activeAccountId', async () => {
+  const providers = parseOrcaAccountListJson(SAMPLE_LIST_JSON)
+  // SAMPLE_LIST_JSON has activeAccountId: 'ag-1' (low@gmail.com) and selectedAccountId: 'ag-2' (fresh@gmail.com).
+  // Suppose live agy login is 'low@gmail.com' while Orca selectedAccountId is 'ag-2',
+  // or live agy login is 'fresh@gmail.com' while Orca activeAccountId & selectedAccountId are stale 'ag-1'.
+  const staleProviders = providers.map((p) =>
+    p.agent === 'antigravity' ? { ...p, activeAccountId: 'ag-1', selectedAccountId: 'ag-1' } : p
+  )
+  const calls: string[][] = []
+  await reconcileOrcaAntigravitySelection(staleProviders, 'fresh@gmail.com', '/bin/orca', async (_exe, args) => {
+    calls.push([...args])
+    return { code: 0, stdout: '{"ok":true}', stderr: '' }
+  })
+  assert.deepEqual(calls, [
+    ['account', 'select', '--agent', 'antigravity', '--account', 'ag-2', '--json'],
+    ['account', 'list', '--json']
+  ])
 })

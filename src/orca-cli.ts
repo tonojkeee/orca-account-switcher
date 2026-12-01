@@ -300,11 +300,10 @@ export async function reconcileOrcaAntigravitySelection(
   const selectedId = antigravity?.selectedAccountId ?? null
   if (!antigravity || !selectedId) return mutable
 
-  const targetId =
-    antigravity.activeAccountId ??
-    (activeEmail
-      ? antigravity.accounts.find((a) => a.email?.toLowerCase() === activeEmail.toLowerCase())?.id ?? null
-      : null)
+  const liveEmailId = activeEmail
+    ? antigravity.accounts.find((a) => a.email?.toLowerCase() === activeEmail.toLowerCase())?.id ?? null
+    : null
+  const targetId = liveEmailId ?? antigravity.activeAccountId ?? null
 
   if (!targetId || targetId === selectedId) return mutable
 

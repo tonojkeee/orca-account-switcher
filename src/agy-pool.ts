@@ -22,11 +22,12 @@ import type { AgyAccountSource, AgyPoolAccount, AgyPoolState } from './protocol'
 import type { VaultAccountSecret } from './vault'
 
 const QUOTA_URL = 'https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary'
+const AVAILABLE_MODELS_URL = 'https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels'
 
 function cloudCodeUserAgent(platform: PlatformKind = process.platform): string {
   const osPart = platform === 'win32' ? 'windows' : platform === 'darwin' ? 'darwin' : 'linux'
   const archPart = process.arch === 'x64' ? 'amd64' : process.arch
-  return `antigravity/2.25.0 ${osPart}/${archPart} google-api-nodejs-client/10.3.0`
+  return `antigravity/2.25.0 (aidev_client; os_type=${osPart}; arch=${archPart}; cl=1003475615)`
 }
 
 export type MergedAgyAccount = {
@@ -214,7 +215,7 @@ async function resolveAccessToken(
 }
 
 export { parseCloudCodeQuotaResponse, type QuotaSummary } from './quota-parse'
-import { parseCloudCodeQuotaResponse } from './quota-parse'
+import { mergeAvailableModelsQuota, parseCloudCodeQuotaResponse } from './quota-parse'
 
 type FetchOneResult = {
   account: AgyPoolAccount
@@ -290,21 +291,41 @@ async function fetchOneAccount(
     }
     if (!resp.ok) return fail(`Quota HTTP ${resp.status}`)
 
-    const quotas = parseCloudCodeQuotaResponse(await resp.json())
+    let quotas = parseCloudCodeQuotaResponse(await resp.json())
+    if (quotas.gemini5hResetsAt === null && quotas.geminiWeeklyResetsAt === null) {
+      const modelsResp = await fetcher(AVAILABLE_MODELS_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          'Content-Type': 'application/json',
+          'User-Agent': cloudCodeUserAgent(),
+          'X-Goog-Api-Client': 'gl-node/22.21.1'
+        },
+        body: '{}'
+      }).catch(() => null)
+      if (modelsResp?.ok) {
+        quotas = mergeAvailableModelsQuota(quotas, await modelsResp.json().catch(() => null))
+      }
+    }
+    const nowMs = Date.now()
+    const weeklyReset = account.baselineQuota?.argonWeeklyResetsAt ?? null
+    const fiveHourReset = account.baselineQuota?.argon5hResetsAt ?? null
     if (
       quotas.argonWeekly === null &&
       account.baselineQuota?.argonWeekly !== null &&
-      account.baselineQuota?.argonWeekly !== undefined
+      account.baselineQuota?.argonWeekly !== undefined &&
+      (weeklyReset === null || weeklyReset > nowMs)
     ) {
       quotas.argonWeekly = account.baselineQuota.argonWeekly
-      quotas.argonWeeklyResetsAt = account.baselineQuota.argonWeeklyResetsAt ?? null
+      quotas.argonWeeklyResetsAt = weeklyReset
       if (
         quotas.argon5h === null &&
         account.baselineQuota.argon5h !== null &&
-        account.baselineQuota.argon5h !== undefined
+        account.baselineQuota.argon5h !== undefined &&
+        (fiveHourReset === null || fiveHourReset > nowMs)
       ) {
         quotas.argon5h = account.baselineQuota.argon5h
-        quotas.argon5hResetsAt = account.baselineQuota.argon5hResetsAt ?? null
+        quotas.argon5hResetsAt = fiveHourReset
       }
     }
     return {
@@ -473,6 +494,17 @@ export async function switchAgyPoolAccount(
     }
   }
 
+  // Sync optional antigravity-tools CLI state before writing fresh credentials so it cannot overwrite them.
+  if (match.source === 'agy-tools' || match.source === 'both') {
+    const agyToolsCli = findAgyToolsCli(platform)
+    if (agyToolsCli) {
+      const res = await runCommand(agyToolsCli, ['switch', match.email], 15000)
+      if (res.code !== 0) {
+        warnings.push(`antigravity-tools sync note: ${res.stderr.trim() || res.code}`)
+      }
+    }
+  }
+
   const expiryMs = Date.now() + expiresIn * 1000
   const credWrite = await writeAgyCliCredentials(
     {
@@ -490,17 +522,6 @@ export async function switchAgyPoolAccount(
     platform
   )
   warnings.push(...credWrite.warnings)
-
-  // Keep optional antigravity-tools CLI state aligned if installed and present in its pool.
-  if (match.source === 'agy-tools' || match.source === 'both') {
-    const agyToolsCli = findAgyToolsCli(platform)
-    if (agyToolsCli) {
-      const res = await runCommand(agyToolsCli, ['switch', match.email], 15000)
-      if (res.code !== 0) {
-        warnings.push(`antigravity-tools sync note: ${res.stderr.trim() || res.code}`)
-      }
-    }
-  }
 
   const suffix = warnings.length > 0 ? ` (${warnings.join('; ')})` : ''
   return { ok: true, message: `Switched agy CLI + Orca ACP to ${match.email}${suffix}` }

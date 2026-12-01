@@ -177,6 +177,7 @@ test('loadAgyToolsAccounts loads baselineQuota and falls back to it when live AP
       paths.orcaAcpTokenPath,
       JSON.stringify({ client_id: 'cid', client_secret: 'csec', refresh_token: 'rt-corc', token_uri: 'https://oauth.test/token' })
     )
+    const futureResetIso = new Date(Date.now() + 86_400_000).toISOString()
     writeFileSync(
       path.join(paths.agyAccountsDir, 'corcakunda.json'),
       JSON.stringify({
@@ -186,7 +187,7 @@ test('loadAgyToolsAccounts loads baselineQuota and falls back to it when live AP
         quota: {
           quota_groups: [
             { display_name: 'Gemini Models', buckets: [{ bucket_id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.15 }] },
-            { display_name: 'Gemini 4 Argon', buckets: [{ bucket_id: 'gemini-argon-wtu-weekly', window: 'weekly', remaining_fraction: 0.08, reset_time: '2026-11-26T04:33:03Z' }] }
+            { display_name: 'Gemini 4 Argon', buckets: [{ bucket_id: 'gemini-argon-wtu-weekly', window: 'weekly', remaining_fraction: 0.08, reset_time: futureResetIso }] }
           ]
         }
       })
@@ -219,7 +220,7 @@ test('loadAgyToolsAccounts loads baselineQuota and falls back to it when live AP
     assert(corca !== undefined)
     assert.equal(corca.geminiWeekly, 85)
     assert.equal(corca.argonWeekly, 8)
-    assert.equal(corca.argonWeeklyResetsAt, Date.parse('2026-11-26T04:33:03Z'))
+    assert.equal(corca.argonWeeklyResetsAt, Date.parse(futureResetIso))
 
     const plain = state.accounts.find((a) => a.email === 'plain@gmail.com')
     assert(plain !== undefined)

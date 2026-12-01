@@ -8,6 +8,8 @@ export type QuotaSummary = {
   effectiveGemini: number
   gemini5hResetsAt: number | null
   geminiWeeklyResetsAt: number | null
+  claude5hResetsAt?: number | null
+  claudeWeeklyResetsAt?: number | null
   argon5h?: number | null
   argonWeekly?: number | null
   argon5hResetsAt?: number | null
@@ -22,6 +24,8 @@ export function parseCloudCodeQuotaResponse(raw: unknown): QuotaSummary {
   let claudeWeekly = 100
   let gemini5hResetsAt: number | null = null
   let geminiWeeklyResetsAt: number | null = null
+  let claude5hResetsAt: number | null = null
+  let claudeWeeklyResetsAt: number | null = null
   let argon5h: number | null = null
   let argonWeekly: number | null = null
   let argon5hResetsAt: number | null = null
@@ -74,8 +78,13 @@ export function parseCloudCodeQuotaResponse(raw: unknown): QuotaSummary {
         groupName.toLowerCase().includes('claude') ||
         groupName.toLowerCase().includes('gpt')
       ) {
-        if (win === '5h') claude5h = pct
-        else if (win === 'weekly') claudeWeekly = pct
+        if (win === '5h') {
+          claude5h = pct
+          claude5hResetsAt = resetsAt
+        } else if (win === 'weekly') {
+          claudeWeekly = pct
+          claudeWeeklyResetsAt = resetsAt
+        }
       }
     }
   }
@@ -108,9 +117,59 @@ export function parseCloudCodeQuotaResponse(raw: unknown): QuotaSummary {
     effectiveGemini: round1(Math.min(gemini5h, geminiWeekly)),
     gemini5hResetsAt,
     geminiWeeklyResetsAt,
+    claude5hResetsAt,
+    claudeWeeklyResetsAt,
     argon5h: argon5h !== null ? round1(argon5h) : null,
     argonWeekly: argonWeekly !== null ? round1(argonWeekly) : null,
     argon5hResetsAt,
     argonWeeklyResetsAt
+  }
+}
+
+const SIX_HOURS_MS = 6 * 3600 * 1000
+
+/**
+ * Fallback for accounts where `retrieveUserQuotaSummary` omits the `Gemini Models` group:
+ * extract the lowest Gemini `quotaInfo.remainingFraction` and `resetTime` from `fetchAvailableModels`.
+ */
+export function mergeAvailableModelsQuota(
+  summary: QuotaSummary,
+  rawModelsResponse: unknown,
+  nowMs: number = Date.now()
+): QuotaSummary {
+  if (summary.gemini5hResetsAt !== null || summary.geminiWeeklyResetsAt !== null) return summary
+  const root = rawModelsResponse && typeof rawModelsResponse === 'object' ? (rawModelsResponse as Record<string, unknown>) : null
+  const models = root?.models && typeof root.models === 'object' ? (root.models as Record<string, unknown>) : null
+  if (!models) return summary
+
+  let minPct: number | null = null
+  let minReset: number | null = null
+
+  for (const [modelId, entry] of Object.entries(models)) {
+    if (!modelId.toLowerCase().includes('gemini') || !entry || typeof entry !== 'object') continue
+    const qi = (entry as Record<string, unknown>).quotaInfo
+    if (!qi || typeof qi !== 'object') continue
+    const frac = asNumber((qi as Record<string, unknown>).remainingFraction ?? (qi as Record<string, unknown>).remaining_fraction)
+    if (frac === null) continue
+    const pct = Math.max(0, Math.min(100, frac * 100))
+    const reset = asTimestampMs((qi as Record<string, unknown>).resetTime ?? (qi as Record<string, unknown>).reset_time)
+    if (minPct === null || pct < minPct) {
+      minPct = pct
+      minReset = reset
+    }
+  }
+
+  if (minPct === null) return summary
+  const rounded = round1(minPct)
+  const isWeekly = minReset !== null && minReset - nowMs > SIX_HOURS_MS
+  const gemini5h = isWeekly ? summary.gemini5h : rounded
+  const geminiWeekly = isWeekly ? rounded : summary.geminiWeekly
+  return {
+    ...summary,
+    gemini5h,
+    geminiWeekly,
+    effectiveGemini: round1(Math.min(gemini5h, geminiWeekly)),
+    gemini5hResetsAt: isWeekly ? summary.gemini5hResetsAt : minReset,
+    geminiWeeklyResetsAt: isWeekly ? minReset : summary.geminiWeeklyResetsAt
   }
 }

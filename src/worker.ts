@@ -32,6 +32,7 @@ import {
 import type { AccountsSnapshot, OrcaAgentKind, PluginUpdateInfo, SwitchResult } from './protocol'
 import { buildStatusBarState } from './status'
 import {
+  enrichOrcaAntigravityWithAgyPool,
   hydrateCachedSnapshot,
   performAgySwitchAction,
   syncAgyCredentialsAfterOrcaSelect
@@ -192,10 +193,11 @@ export default function activate(orca: OrcaWorkerApi, deps: WorkerDeps = {}): vo
         })
       }
 
-      const providers =
+      const reconciled =
         orcaRes.cliFound && !orcaRes.error
           ? await reconcileOrcaAntigravitySelection(orcaRes.providers, agyPool.activeEmail, cliPath, runner)
           : orcaRes.providers
+      const providers = enrichOrcaAntigravityWithAgyPool(reconciled, agyPool)
 
       const snapshot: AccountsSnapshot = {
         platform,

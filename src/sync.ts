@@ -18,8 +18,10 @@ import {
 import type { PlatformKind, PlatformPaths } from './platform'
 import type {
   AccountsSnapshot,
+  AgyPoolState,
   OrcaProviderState,
   PluginUpdateInfo,
+  QuotaBucket,
   RuntimeDiagnostics
 } from './protocol'
 import { listVaultAccounts, saveVaultAccount } from './vault'
@@ -164,4 +166,71 @@ export function hydrateCachedSnapshot(
     update,
     orcaLaunchLock: computeOrcaLaunchLock(providers, liveEmail)
   }
+}
+
+/**
+ * When `orca account list` returns no usage buckets for Antigravity,
+ * enrich those accounts from live `agyPool` quotas matched by email.
+ */
+export function enrichOrcaAntigravityWithAgyPool(
+  providers: readonly OrcaProviderState[],
+  agyPool: AgyPoolState
+): OrcaProviderState[] {
+  if (!agyPool.available || agyPool.accounts.length === 0) return [...providers]
+  const byEmail = new Map(
+    agyPool.accounts
+      .filter((a) => a.error === null && a.effectiveGemini !== null)
+      .map((a) => [a.email.toLowerCase(), a])
+  )
+  if (byEmail.size === 0) return [...providers]
+
+  return providers.map((provider) => {
+    if (provider.agent !== 'antigravity') return provider
+    return {
+      ...provider,
+      accounts: provider.accounts.map((acc) => {
+        if (acc.buckets.length > 0 && acc.effectiveRemaining !== null) return acc
+        const pool = acc.email ? byEmail.get(acc.email.toLowerCase()) : undefined
+        if (!pool) return acc
+        const buckets: QuotaBucket[] = []
+        if (pool.geminiWeekly !== null) {
+          buckets.push({
+            label: 'Gemini Models · Weekly',
+            remainingPercent: pool.geminiWeekly,
+            windowMinutes: 10080,
+            resetsAt: pool.geminiWeeklyResetsAt ?? null
+          })
+        }
+        if (pool.gemini5h !== null) {
+          buckets.push({
+            label: 'Gemini Models · Five Hour',
+            remainingPercent: pool.gemini5h,
+            windowMinutes: 300,
+            resetsAt: pool.gemini5hResetsAt ?? null
+          })
+        }
+        if (pool.claudeWeekly !== null) {
+          buckets.push({
+            label: 'Claude and GPT models · Weekly',
+            remainingPercent: pool.claudeWeekly,
+            windowMinutes: 10080,
+            resetsAt: pool.claudeWeeklyResetsAt ?? null
+          })
+        }
+        if (pool.claude5h !== null) {
+          buckets.push({
+            label: 'Claude and GPT models · Five Hour',
+            remainingPercent: pool.claude5h,
+            windowMinutes: 300,
+            resetsAt: pool.claude5hResetsAt ?? null
+          })
+        }
+        return {
+          ...acc,
+          buckets: buckets.length > 0 ? buckets : acc.buckets,
+          effectiveRemaining: pool.effectiveGemini ?? acc.effectiveRemaining
+        }
+      })
+    }
+  })
 }

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { resolvePlatformPaths } from './platform'
-import { invalidateAgyAcpSession, syncAgyCredentialsAfterOrcaSelect } from './sync'
+import { enrichOrcaAntigravityWithAgyPool, invalidateAgyAcpSession, syncAgyCredentialsAfterOrcaSelect } from './sync'
 import { saveVaultAccount } from './vault'
 import * as main from './worker'
 
@@ -400,4 +400,47 @@ test('worker performOrcaSelect bi-directionally syncs agy CLI credentials when s
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+test('enrichOrcaAntigravityWithAgyPool populates empty Orca antigravity buckets from live agyPool', () => {
+  const providers = [
+    {
+      agent: 'antigravity' as const,
+      title: 'Antigravity',
+      supportsSystemDefault: false,
+      activeAccountId: 'ag-1',
+      selectedAccountId: 'ag-1',
+      systemDefaultLabel: null,
+      accounts: [
+        { id: 'ag-1', label: 'one@gmail.com', email: 'one@gmail.com', active: true, needsSignIn: false, buckets: [], effectiveRemaining: null }
+      ]
+    }
+  ]
+  const pool = {
+    available: true,
+    oauthReady: true,
+    activeEmail: 'one@gmail.com',
+    bestEmail: 'one@gmail.com',
+    error: null,
+    accounts: [
+      {
+        email: 'one@gmail.com',
+        name: 'One',
+        source: 'agy-tools' as const,
+        active: true,
+        gemini5h: 100,
+        geminiWeekly: 82.5,
+        claude5h: 100,
+        claudeWeekly: 100,
+        effectiveGemini: 82.5,
+        gemini5hResetsAt: 5000,
+        geminiWeeklyResetsAt: 9000,
+        error: null
+      }
+    ]
+  }
+  const enriched = enrichOrcaAntigravityWithAgyPool(providers, pool)
+  assert.equal(enriched[0].accounts[0].effectiveRemaining, 82.5)
+  assert.equal(enriched[0].accounts[0].buckets.length, 4)
+  assert.equal(enriched[0].accounts[0].buckets[0].remainingPercent, 82.5)
 })

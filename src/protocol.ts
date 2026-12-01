@@ -44,6 +44,8 @@ export type AgyPoolAccount = {
   effectiveGemini: number | null
   gemini5hResetsAt?: number | null
   geminiWeeklyResetsAt?: number | null
+  claude5hResetsAt?: number | null
+  claudeWeeklyResetsAt?: number | null
   argon5h?: number | null
   argonWeekly?: number | null
   argon5hResetsAt?: number | null

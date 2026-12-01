@@ -54,13 +54,16 @@ export function CompactQuotaCell({
 
 function shortenBucketLabel(label: string): string {
   const lower = label.toLowerCase()
-  if (lower.includes('gemini') && lower.includes('5h')) return 'Gem 5h'
-  if (lower.includes('gemini') && lower.includes('week')) return 'Gem Wk'
-  if (lower.includes('argon') && lower.includes('week')) return 'Argon Wk'
-  if (lower.includes('argon') && lower.includes('5h')) return 'Argon 5h'
+  const is5h = lower.includes('5h') || lower.includes('five hour')
+  const isWeek = lower.includes('week')
+  if (lower.includes('gemini') && is5h) return 'Gem 5h'
+  if (lower.includes('gemini') && isWeek) return 'Gem Wk'
+  if (lower.includes('argon') && isWeek) return 'Argon Wk'
+  if (lower.includes('argon') && is5h) return 'Argon 5h'
+  if ((lower.includes('claude') || lower.includes('gpt')) && is5h) return 'Cld 5h'
   if (lower.includes('claude') || lower.includes('gpt')) return 'Cld Wk'
-  if (lower.includes('session') || lower.includes('5h')) return '5h'
-  if (lower.includes('weekly')) return 'Weekly'
+  if (lower.includes('session') || is5h) return '5h'
+  if (isWeek) return 'Weekly'
   return label
 }
 
@@ -357,7 +360,11 @@ export function AgyAccountCard({
               />
             ) : null}
             {account.claudeWeekly !== null ? (
-              <CompactQuotaCell label="Cld Wk" value={Math.round(account.claudeWeekly)} />
+              <CompactQuotaCell
+                label="Cld Wk"
+                value={Math.round(account.claudeWeekly)}
+                resetsAt={account.claudeWeeklyResetsAt}
+              />
             ) : null}
           </Grid>
         )}
